@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hockey Stat Sheet</title>
+
+<style>
+body { font-family: system-ui; margin: 0; }
+nav { display: flex; background: #111; color: white; }
+nav button { flex: 1; padding: 12px; border: none; background: none; color: white; }
+nav button.active { background: #333; }
+section { display: none; padding: 12px; }
+section.active { display: block; }
+input, select, button, textarea { margin: 4px 0; padding: 6px; }
+.log { border-top: 1px solid #ccc; margin-top: 10px; padding-top: 10px; }
+.scoreline { font-size: 18px; margin: 8px 0; }
+.readonly input, .readonly textarea { background:#eee; }
+</style>
+</head>
+
+<body>
+
+<nav>
+  <button data-tab="seasons" class="active">Seasons</button>
+  <button data-tab="teams">Teams</button>
+  <button data-tab="newgame">New Game</button>
+  <button data-tab="game">Game</button>
+  <button data-tab="boxscore">Box Score</button>
+</nav>
+
+<section id="seasons" class="active">
+  <h3>Seasons</h3>
+  <input id="seasonName" placeholder="Season name">
+  <button id="addSeason">Add Season</button>
+  <div id="seasonList"></div>
+</section>
+
+<section id="teams">
+  <h3>Teams</h3>
+  <select id="teamSeason"></select><br>
+  <input id="teamName" placeholder="Team name">
+  <input id="teamAbbr" placeholder="Abbr">
+  <button id="addTeam">Add Team</button>
+  <div id="teamList"></div>
+
+  <h4>Roster</h4>
+  <select id="rosterTeam"></select><br>
+  <input id="playerNum" placeholder="#" style="width:60px">
+  <input id="playerName" placeholder="Player name">
+  <select id="playerPos">
+    <option>F</option><option>D</option><option>G</option>
+  </select>
+  <button id="addPlayer">Add Player</button>
+  <div id="rosterList"></div>
+</section>
+
+<section id="newgame">
+  <h3>New Game</h3>
+  <select id="ngSeason"></select><br>
+  <select id="ngAway"></select>
+  <select id="ngAwayG"></select><br>
+  <select id="ngHome"></select>
+  <select id="ngHomeG"></select><br>
+  <label><input type="checkbox" id="isPlayoff"> Playoff Game</label><br>
+  <button id="startGame">Start Game</button>
+</section>
+
+<section id="game">
+  <h3 id="gameStatus"></h3>
+
+  <div class="scoreline">
+    Score: <span id="scoreAway">0</span> – <span id="scoreHome">0</span><br>
+    Shots: <span id="shotsAway">0</span> – <span id="shotsHome">0</span>
+  </div>
+
+  <h2 id="clock">20:00</h2>
+  <button id="clockToggle">Start / Stop</button>
+  <button id="clockMinus">-1 min</button>
+  <button id="advancePeriod">Advance Period</button>
+  <button id="endGame">End Game</button>
+
+  <h3>Game Notes</h3>
+  <textarea id="gameNotes" rows="4" style="width:100%"></textarea>
+
+  <div class="log" id="eventLog"></div>
+</section>
+
+<section id="boxscore" class="readonly">
+  <h3>Box Score</h3>
+
+  <label>Away Goals</label>
+  <input id="bsAwayGoals" type="number"><br>
+
+  <label>Home Goals</label>
+  <input id="bsHomeGoals" type="number"><br>
+
+  <label>Away Shots</label>
+  <input id="bsAwayShots" type="number"><br>
+
+  <label>Home Shots</label>
+  <input id="bsHomeShots" type="number"><br>
+
+  <label>Penalties Summary</label><br>
+  <textarea id="bsPenalties" rows="4" style="width:100%"></textarea>
+
+  <label>Faceoffs Summary</label><br>
+  <textarea id="bsFaceoffs" rows="3" style="width:100%"></textarea>
+
+  <label>Game Notes</label><br>
+  <textarea id="bsNotes" rows="4" style="width:100%"></textarea>
+
+  <button id="finalizeBox" style="display:none">Finalize Box Score</button>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const state = {
+  seasons: [],
+  teams: {},
+  rosters: {},
+  game: null,
+  gameEnded: false,
+  boxFinal: false
+};
+
+/* Tabs */
+document.querySelectorAll('nav button').forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('section').forEach(s=>s.classList.remove('active'));
+    b.classList.add('active');
+    $(b.dataset.tab).classList.add('active');
+  };
+});
+
+/* Seasons */
+addSeason.onclick=()=>{
+  state.seasons.push(seasonName.value);
+  seasonList.innerHTML=state.seasons.join('<br>');
+  teamSeason.innerHTML=ngSeason.innerHTML=state.seasons.map(s=>`<option>${s}</option>`).join('');
+  seasonName.value='';
+};
+
+/* Teams */
+addTeam.onclick=()=>{
+  const s=teamSeason.value;
+  if(!state.teams[s]) state.teams[s]=[];
+  state.teams[s].push({name:teamName.value,abbr:teamAbbr.value});
+  state.rosters[teamName.value]=[];
+  teamName.value=teamAbbr.value='';
+  renderTeams();
+};
+function renderTeams(){
+  teamList.innerHTML='';
+  rosterTeam.innerHTML=ngHome.innerHTML=ngAway.innerHTML='';
+  (state.teams[teamSeason.value]||[]).forEach(t=>{
+    teamList.innerHTML+=`${t.name} (${t.abbr})<br>`;
+    rosterTeam.innerHTML+=`<option>${t.name}</option>`;
+    ngHome.innerHTML+=`<option>${t.name}</option>`;
+    ngAway.innerHTML+=`<option>${t.name}</option>`;
+  });
+}
+
+/* Roster */
+addPlayer.onclick=()=>{
+  const t=rosterTeam.value;
+  state.rosters[t].push({
+    num:playerNum.value,name:playerName.value,pos:playerPos.value
+  });
+  rosterList.innerHTML=state.rosters[t].map(p=>`#${p.num} ${p.name} (${p.pos})`).join('<br>');
+  playerNum.value=playerName.value='';
+};
+
+/* Goalies */
+function populateGoalies(team,sel){
+  sel.innerHTML='';
+  (state.rosters[team]||[]).filter(p=>p.pos==='G')
+    .forEach(g=>sel.innerHTML+=`<option>${g.name}</option>`);
+}
+ngHome.onchange=()=>populateGoalies(ngHome.value,ngHomeG);
+ngAway.onchange=()=>populateGoalies(ngAway.value,ngAwayG);
+
+/* Game */
+startGame.onclick=()=>{
+  state.game={
+    home:ngHome.value,
+    away:ngAway.value,
+    score:{home:0,away:0},
+    shots:{home:0,away:0}
+  };
+  state.gameEnded=false;
+  state.boxFinal=false;
+  updateBox();
+  finalizeBox.style.display='none';
+  document.querySelector('[data-tab="game"]').click();
+};
+
+endGame.onclick=()=>{
+  state.gameEnded=true;
+  finalizeBox.style.display='block';
+  updateBox();
+};
+
+function updateBox(){
+  bsAwayGoals.value=state.game?.score.away||0;
+  bsHomeGoals.value=state.game?.score.home||0;
+  bsAwayShots.value=state.game?.shots.away||0;
+  bsHomeShots.value=state.game?.shots.home||0;
+  bsNotes.value=gameNotes.value;
+}
+
+finalizeBox.onclick=()=>{
+  state.boxFinal=true;
+  document.getElementById('boxscore').classList.add('readonly');
+  finalizeBox.disabled=true;
+  alert("Box score finalized");
+};
+</script>
+
+</body>
+</html>
